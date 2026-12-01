@@ -114,7 +114,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       visible: true,
       text: `Claude Pin: ${pin.account.label}`.slice(0, STATUS_TEXT_MAX),
       tone: 'accent',
-      tooltip: `새 Claude 터미널은 ${pin.account.label} 계정으로 실행됩니다. 복원·resume 세션과 직접 입력한 claude는 Orca에서 선택한 계정을 씁니다.`.slice(
+      tooltip: `새 Claude 터미널은 ${pin.account.label} 계정으로 실행됩니다. 복원·resume 세션, Orca 채팅, 직접 입력한 claude는 Orca에서 선택한 계정을 씁니다.`.slice(
         0,
         STATUS_TOOLTIP_MAX
       )

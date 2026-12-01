@@ -132,7 +132,11 @@ Orca 하단 막대는 선택 계정만 보여 주므로, 프로젝트마다 계�
 
 `applyAgentLaunchPluginHook`은 `launchAgent`와 `command`가 있고 restore·resume이 아닌 실행에만 동작합니다. 복원·resume·절전 복귀, 직접 입력한 `claude`, 터미널 분할, 플래그가 붙은 `--command`, 네이티브 채팅은 지정할 수 없습니다. 플로팅 터미널은 `workspaceId`가 null이고 작업 폴더도 전달되지 않아 판단할 수 없습니다. 플러그인이 터미널 환경을 바꿀 다른 지점은 없습니다.
 
-또한 `pluginHookWanted`가 false인 동안(Orca 시작 직후, 플러그인 구성 변경 중)에는 체인 자체가 실행되지 않아 `onError: deny`도 적용되지 않습니다. Orca 쪽 수정 없이는 완전히 막을 수 없으므로 패널과 README에 한계를 명시합니다. 상태 표시줄 툴팁은 복원·resume과 직접 입력만 언급합니다.
+또한 `pluginHookWanted`가 false인 동안(Orca 시작 직후, 플러그인 구성 변경 중)에는 체인 자체가 실행되지 않아 `onError: deny`도 적용되지 않습니다. Orca 쪽 수정 없이는 완전히 막을 수 없으므로 패널과 README에 한계를 명시합니다. 상태 표시줄 툴팁은 복원·resume, Orca 채팅, 직접 입력을 언급합니다.
+
+Orca 1.4.284(Windows) 재확인: 플러그인 훅은 \gent.launch.before\, \gent.prompt.before\, \gent.tool.*\, \	erminal.send\, \workspace.create.*\, \ditor.save.before\뿐이고 모두 터미널 대상입니다. 채팅(structured session)은 Orca가 정한 \ccountHome\으로 시작하고 훅을 부르지 않습니다. 실측에서 지정 프로젝트의 채팅은 \CLAUDE_CONFIG_DIR\ 없이(System default) 실행됐고 플러그인 로그에 줄이 없었습니다. 막거나 경고할 이벤트도 없어 Orca에 채팅 시작 훅을 요청하는 것 말고는 방법이 없습니다.
+
+페어링한 Orca 서버(\untime:\ 호스트)의 실행은 서버의 Orca가 PTY를 만들며 서버의 플러그인 훅을 부릅니다. 이 PC의 플러그인은 불리지 않습니다(실측). 서버에 설치한 Claude Pin은 서버 경로를 로컬 행으로 보고, 서버의 \claude-profiles\로 지정합니다. 실측에서 서버 선택 계정과 다른 계정으로 지정이 적용됐습니다(\command\ 방식).
 
 ## Orca에 요청하면 좋은 것
 
@@ -140,6 +144,7 @@ Orca 하단 막대는 선택 계정만 보여 주므로, 프로젝트마다 계�
 - 훅과 `workspace.changed`에 `workspace.list`와 같은 id·호스트 정보와 작업 폴더 포함
 - 패키지에 플러그인 `.d.ts` 포함 (`orca plugin types`가 1.4.249에서 실패)
 - 계정별 사용량을 읽는 플러그인 API
+- 채팅(structured session) 시작 전 훅: 계정 폴더를 정하거나 거부할 수 있게
 
 ## 검증
 
