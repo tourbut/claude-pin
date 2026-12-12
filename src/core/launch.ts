@@ -3,7 +3,7 @@
 // Orca overwrites a hook's CLAUDE_CONFIG_DIR with the selected account's after the hook runs, and
 // its `claude` shell function then re-reads the selection. A value set by the command itself is
 // kept, unless it equals the user's own folder, which ORCA_CLAUDE_USER_CONFIG_DIR records, so that
-// marker is blanked as well. See docs/DESIGN.md.
+// marker is blanked as well. Windows gets the same in PowerShell syntax. See docs/DESIGN.md.
 
 const USER_MARKER = 'ORCA_CLAUDE_USER_CONFIG_DIR'
 /** Orca's wrapper when a launch waits for a setup script (src/shared/setup-agent-sequencing.ts). */
@@ -47,7 +47,27 @@ export function pinnedCommand(command: string, home: string): string {
   return `${assign} ${command}`
 }
 
+/** PowerShell also closes a single-quoted string on the typographic quotes. */
+export function powerShellQuote(value: string): string {
+  return `'${value.replace(/['\u2018\u2019\u201A\u201B]/g, '$&$&')}'`
+}
+
+/**
+ * Windows, where Orca's default terminal shell is PowerShell. Orca's PowerShell `claude` function
+ * keeps a CLAUDE_CONFIG_DIR that is neither its own nor the user's, and restores its variables
+ * after Claude exits; the block restores ours the same way. cmd and bash reject the leading `&`
+ * before running anything, so another shell stops instead of starting the selected account.
+ */
+export function pinnedPowerShellCommand(command: string, home: string): string {
+  return [
+    '& { $p = $env:CLAUDE_CONFIG_DIR; $u = $env:ORCA_CLAUDE_USER_CONFIG_DIR;',
+    `try { $env:ORCA_CLAUDE_USER_CONFIG_DIR = ''; $env:CLAUDE_CONFIG_DIR = ${powerShellQuote(home)}; ${command} }`,
+    'finally { $env:CLAUDE_CONFIG_DIR = $p; $env:ORCA_CLAUDE_USER_CONFIG_DIR = $u } }'
+  ].join(' ')
+}
+
 /** A later assignment would beat the pin. Single quotes are how Orca passes a launch prompt. */
 export function assignsConfigDir(command: string): boolean {
-  return /\bCLAUDE_CONFIG_DIR=/.test(withoutSingleQuoted(command))
+  const unquoted = withoutSingleQuoted(command)
+  return /\bCLAUDE_CONFIG_DIR=/.test(unquoted) || /\$env:CLAUDE_CONFIG_DIR\s*=/i.test(unquoted)
 }

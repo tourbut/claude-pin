@@ -54,7 +54,7 @@ orca plugin dev hook . agent.launch.before --data '{"agent":"claude","workspaceI
 | --- | --- | --- |
 | `orcaDataDir` | 비움 | `claude-profiles`가 있는 Orca 데이터 폴더. 비워 두면 OS 기본 경로를 씁니다. |
 | `agents` | `claude,claude-agent-teams` | 계정을 바꿔 줄 Orca 에이전트 id 목록 |
-| `onPinFailure` | `deny` | 지정을 적용할 수 없을 때(계정 폴더 없음, 로그인 안 됨, 프로젝트 확인 실패, 아래 "그 밖의 한계"의 Agent Teams·셸·실행 명령·Windows): 실행을 거부(`deny`)하거나 Orca 선택 계정으로 실행(`pass`) |
+| `onPinFailure` | `deny` | 지정을 적용할 수 없을 때(계정 폴더 없음, 로그인 안 됨, 프로젝트 확인 실패, 아래 "그 밖의 한계"의 Agent Teams·셸·실행 명령): 실행을 거부(`deny`)하거나 Orca 선택 계정으로 실행(`pass`) |
 | `showUsage` | `false` | 계정별 사용량을 표시합니다. 패널의 스위치와 같은 설정입니다. 꺼져 있으면 토큰을 읽거나 서버에 요청하지 않습니다. |
 | `trustWorkspaces` | `true` | 지정 계정에 워크스페이스 신뢰를 기록합니다. Orca의 워크스페이스 신뢰를 껐다면 이것도 끄세요. 플러그인은 그 설정을 읽을 수 없습니다. |
 
@@ -78,7 +78,7 @@ Orca가 훅을 부르지 않거나 플러그인이 끼어들 수 없는 실행�
 - **셸**: zsh와 bash에서 실제로 시험했습니다. tcsh처럼 이 문법을 모르는 셸에서는 셸 오류로 실행이 멈추고, 다른 계정으로 넘어가지 않습니다. fish에서는 `claude`로 시작하지 않는 명령이 같은 오류로 멈춥니다.
 - **`claude` alias**: 복합 alias가 지정을 끊지 않도록 alias를 건너뜁니다. 지정 프로젝트에서는 `alias claude='claude --플래그'` 같은 alias가 적용되지 않으니, Orca의 에이전트 명령 설정을 쓰세요.
 - **에이전트 명령 설정**: `claude`로 시작하는 단일 명령이 아니면 Orca가 `--plugin-dir`를 넣지 못합니다. 명령이 `CLAUDE_CONFIG_DIR`를 직접 정하면 거부합니다. 래퍼 스크립트 안에서 바꾸는 것은 알 수 없습니다.
-- **Windows**: 훅은 어떤 셸이 명령을 실행할지 알 수 없어서 명령을 바꾸지 않습니다. Orca 계정 선택이 System default일 때만 지정이 적용되고, 그 밖에는 거부합니다. Windows에서는 실제로 시험해 보지 않았습니다.
+- **Windows**: Orca 계정 선택이 System default면 환경 변수만으로 지정하므로 셸과 관계없이 적용됩니다. 계정이 선택되어 있으면 명령을 PowerShell 블록(`& { … $env:CLAUDE_CONFIG_DIR = '<계정 폴더>'; <명령> … }`)으로 감싸고, Claude가 끝나면 원래 값으로 되돌립니다. Orca의 Windows 기본 셸인 Windows PowerShell 5.1과 PowerShell 7에서 시험했습니다. 터미널 셸을 cmd나 Git Bash로 바꿨다면 셸 오류로 실행이 멈추고 다른 계정으로 넘어가지 않습니다. 이때는 PowerShell로 되돌리거나 계정 선택을 System default로 두세요.
 - **SSH·WSL 워크스페이스**: 건너뜁니다. 패널에도 나오지 않습니다. 같은 경로가 이 PC와 원격 호스트에 모두 있으면 어느 쪽 실행인지 알 수 없어, 지정된 프로젝트라면 거부합니다.
 - **선택되지 않은 계정의 설정**: Orca는 선택된 계정 폴더만 settings와 훅을 갱신합니다. 지정 계정의 설정이 오래되었다면 Orca에서 그 계정을 한 번 선택하면 갱신됩니다.
 - **Orca 사용량 표시**: Orca 하단의 사용량 막대는 선택 계정 기준입니다. 지정 계정의 사용량은 Claude Pin 패널에서 보세요.

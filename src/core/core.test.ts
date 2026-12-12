@@ -23,7 +23,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { describeCustom, findAccount, listOrcaAccounts, parseRoutes, readSelectedHome } from './accounts.ts'
-import { assignsConfigDir, pinnedCommand, shellQuote } from './launch.ts'
+import { assignsConfigDir, pinnedCommand, pinnedPowerShellCommand, powerShellQuote, shellQuote } from './launch.ts'
 import { defaultOrcaDataDir, isWslPath, normalizeKey, pathFromWorkspaceId, repoRootFromCommonDir } from './paths.ts'
 import { RepoResolver } from './repo.ts'
 import { Router, parseAgents, type ListedWorkspace, type RouterSettings } from './router.ts'
@@ -162,6 +162,56 @@ test('a shell that rejects the forms stops rather than starting the selected acc
   }
 })
 
+// Orca's PowerShell `claude` function (src/shared/shell/launch/agents/claude-shell-function.ts),
+// reduced to what decides the account and to its restore of the variables it touches.
+const ORCA_POWERSHELL_FUNCTION = [
+  'function Global:claude {',
+  "  $saved = $env:CLAUDE_CONFIG_DIR",
+  "  $own = (\"$env:ORCA_CLAUDE_USER_CONFIG_DIR\" -replace '/', '\\').TrimEnd('\\')",
+  "  if (-not ($env:CLAUDE_CONFIG_DIR -and $env:CLAUDE_CONFIG_DIR -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and",
+  "      (-not $own -or (\"$env:CLAUDE_CONFIG_DIR\" -replace '/', '\\').TrimEnd('\\') -ne $own))) {",
+  "    $env:CLAUDE_CONFIG_DIR = 'C:\\selected'",
+  '  }',
+  "  \"$env:CLAUDE_CONFIG_DIR|$args\"",
+  '  $env:CLAUDE_CONFIG_DIR = $saved',
+  '}'
+].join('\n')
+
+const WIN_PANE = { CLAUDE_CONFIG_DIR: 'C:\\selected', ORCA_CLAUDE_INJECTED_CONFIG_DIR: 'C:\\selected', ORCA_CLAUDE_USER_CONFIG_DIR: 'C:\\Users\\me\\.claude' }
+const POWERSHELLS = process.platform === 'win32' ? ['powershell.exe', 'pwsh.exe'].filter((shell) => spawnSync(shell, ['-NoProfile', '-Command', 'exit 0']).status === 0) : []
+
+function runPowerShell(shell: string, command: string): string {
+  const script = `[Console]::OutputEncoding = [Text.Encoding]::UTF8\n${ORCA_POWERSHELL_FUNCTION}\nInvoke-Expression ${powerShellQuote(command)}\n"after=$env:CLAUDE_CONFIG_DIR|$env:ORCA_CLAUDE_USER_CONFIG_DIR"`
+  const encoded = Buffer.from(script, 'utf16le').toString('base64')
+  return execFileSync(shell, ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], { encoding: 'utf8', env: { ...process.env, ...WIN_PANE } }).trim().replace(/\r\n/g, '\n')
+}
+
+test('a Windows pin survives Orca function in PowerShell and is undone after', { skip: POWERSHELLS.length === 0 }, () => {
+  const home = "C:\\Users\\me\\orca\u2019s it's\\home"
+  for (const shell of POWERSHELLS) {
+    assert.equal(runPowerShell(shell, `claude --x 'a b'`), 'C:\\selected|--x a b\nafter=C:\\selected|C:\\Users\\me\\.claude', `${shell}: unpinned`)
+    assert.equal(
+      runPowerShell(shell, pinnedPowerShellCommand(`claude --x 'a b'`, home)),
+      `${home}|--x a b\nafter=C:\\selected|C:\\Users\\me\\.claude`,
+      shell
+    )
+    assert.equal(runPowerShell(shell, pinnedPowerShellCommand('claude', 'C:\\Users\\me\\.claude')).split('\n')[0], 'C:\\Users\\me\\.claude|', `${shell}: the user's own folder`)
+  }
+})
+
+test('cmd and Git Bash stop on the Windows form rather than start the selected account', { skip: process.platform !== 'win32' }, () => {
+  const line = pinnedPowerShellCommand('echo STARTED', 'C:\\pin')
+  const cmd = spawnSync('cmd.exe', ['/d', '/s', '/c', line], { encoding: 'utf8' })
+  assert.notEqual(cmd.status, 0)
+  assert.ok(!cmd.stdout.includes('STARTED'), 'cmd')
+  const bash = ['C:\\Program Files\\Git\\bin\\bash.exe'].find(existsSync)
+  if (bash) {
+    const result = spawnSync(bash, ['-c', line], { encoding: 'utf8' })
+    assert.notEqual(result.status, 0)
+    assert.ok(!result.stdout.includes('STARTED'), 'bash')
+  }
+})
+
 test('the forms Orca parser depends on', () => {
   assert.equal(pinnedCommand('claude', '/a b'), `ORCA_CLAUDE_USER_CONFIG_DIR= CLAUDE_CONFIG_DIR='/a b' 'claude'`)
   assert.equal(pinnedCommand('claude --x "y"', '/a'), `ORCA_CLAUDE_USER_CONFIG_DIR= CLAUDE_CONFIG_DIR='/a' 'claude' --x "y"`)
@@ -173,6 +223,7 @@ test('the forms Orca parser depends on', () => {
   assert.ok(pinnedCommand(`claude 'a; b && c'`, '/a').endsWith(`'claude' 'a; b && c'`), 'a prompt is not a separator')
   assert.ok(pinnedCommand(`claude "a; b"`, '/a').endsWith(`'claude' "a; b"`))
   assert.equal(shellQuote("it's"), `'it'\\''s'`)
+  assert.equal(powerShellQuote("it's \u2019"), `'it''s \u2019\u2019'`)
 })
 
 test('recognizes a command that sets the folder itself', () => {
@@ -181,6 +232,9 @@ test('recognizes a command that sets the folder itself', () => {
   assert.equal(assignsConfigDir('claude --x'), false)
   assert.equal(assignsConfigDir(`CLAUDE_CONFIG_DIR='/me' claude`), true)
   assert.equal(assignsConfigDir(`claude 'explain CLAUDE_CONFIG_DIR=/x usage'`), false, 'a launch prompt')
+  assert.equal(assignsConfigDir(`$env:CLAUDE_CONFIG_DIR = 'C:\\me'; claude`), true, 'PowerShell')
+  assert.equal(assignsConfigDir(`$Env:claude_config_dir='C:\\me'; claude`), true, 'PowerShell ignores case')
+  assert.equal(assignsConfigDir(`claude 'explain $env:CLAUDE_CONFIG_DIR = x'`), false, 'a PowerShell launch prompt')
 })
 
 function tempDir(prefix: string): string {
@@ -581,23 +635,21 @@ test('a path both local and remote cannot say which host launches, so a pin ther
   assert.ok((await router.projects())[0]?.problem, 'the panel says so before a launch does')
 })
 
-test('Windows pins through the environment only while Orca selects no account', async () => {
+test('Windows pins through the environment under System default and PowerShell otherwise', async () => {
   const fix = fixture()
   const { router, state } = routerFor(fix, { platform: 'win32' })
   const app = (await router.projects()).find((p) => p.workspaces === 2)
   assert.ok(app)
   state.routes = { [app.key]: 'acct-work' }
-  const open = await router.decide({ agent: 'claude', workspaceId: hookId(fix.repo), command: 'claude', env: {} })
+  const launch = { agent: 'claude', workspaceId: hookId(fix.repo), command: 'claude', env: {} }
+  const open = await router.decide(launch)
   assert.equal(open.kind === 'route' && open.mechanism, 'env')
   fix.select(join(fix.data, 'claude-profiles', 'acct-empty', 'home'))
-  assert.equal((await router.decide({ agent: 'claude', workspaceId: hookId(fix.repo), command: 'claude', env: {} })).kind, 'deny')
-  assert.ok((await router.projects()).find((p) => p.workspaces === 2)?.problem, 'the panel says so too')
-
-  const unknown = routerFor(fix, { platform: 'win32' })
-  unknown.state.settings.orcaDataDir = join(fix.root, 'wrong-folder')
-  unknown.state.routes = { [app.key]: 'acct-work' }
-  // The account cannot be found under a wrong data folder either; a custom one would reach the check.
-  assert.equal((await unknown.router.decide({ agent: 'claude', workspaceId: hookId(fix.repo), command: 'claude', env: {} })).kind, 'deny')
+  const selected = await router.decide(launch)
+  assert.equal(selected.kind === 'route' && selected.mechanism, 'powershell')
+  assert.equal((await router.projects()).find((p) => p.workspaces === 2)?.problem, null, 'the panel shows no problem')
+  const custom = await router.decide({ ...launch, command: `$env:claude_config_dir = 'C:\\me'; claude` })
+  assert.equal(custom.kind, 'deny', 'a command that sets the folder in PowerShell')
 })
 
 test('a route whose project is gone stays visible', async () => {
