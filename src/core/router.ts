@@ -36,7 +36,7 @@ export type LaunchEvent = {
 
 export type Decision =
   | { kind: 'pass'; reason: string }
-  | { kind: 'route'; key: string; account: Account; path: string; mechanism: 'command' | 'env' }
+  | { kind: 'route'; key: string; account: Account; path: string; mechanism: 'command' | 'powershell' | 'env' }
   | { kind: 'deny'; reason: string }
 
 export type ProjectRow = {
@@ -188,14 +188,6 @@ export class Router {
     }
     const selected = readSelectedHome(orcaDataDir)
     const isSelected = selected != null && normalizeKey(selected, platform) === normalizeKey(account.home, platform)
-    if (isSelected) {
-      return { account, isSelected }
-    }
-    // The hook is not told which shell will run the command, and Windows shells share no syntax
-    // for this. Orca's overwrite only leaves the variable alone under System default.
-    if (platform === 'win32' && selected !== null) {
-      return { problem: `Windows에서는 Orca 계정 선택을 System default로 두어야 프로젝트 지정(${account.label})이 적용됩니다.` }
-    }
     return { account, isSelected }
   }
 
@@ -257,7 +249,19 @@ export class Router {
     if (event.agent === IGNORES_COMMAND_PIN) {
       return this.refuse(`Agent Teams는 Orca에서 선택한 계정으로만 실행됩니다. ${project} 프로젝트의 지정 계정(${account.label})을 쓰려면 일반 Claude로 실행하세요.`)
     }
-    return { kind: 'route', key, account, path, mechanism: this.deps.platform === 'win32' ? 'env' : 'command' }
+    return { kind: 'route', key, account, path, mechanism: this.mechanism() }
+  }
+
+  /**
+   * Windows shells share no syntax and the hook is not told which one runs the command. Under
+   * System default Orca leaves the hook's variable alone, so every shell keeps working; with an
+   * account selected only a PowerShell command line survives Orca's overwrite (Orca's default shell).
+   */
+  private mechanism(): 'command' | 'powershell' | 'env' {
+    if (this.deps.platform !== 'win32') {
+      return 'command'
+    }
+    return readSelectedHome(this.deps.getSettings().orcaDataDir) === null ? 'env' : 'powershell'
   }
 
   /** Every local project Orca lists, plus routes whose project is gone, for the panel. */

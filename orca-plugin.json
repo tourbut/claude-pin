@@ -4,7 +4,7 @@
   "execution": "trusted-worker",
   "id": "claude-pin",
   "name": "Claude Pin",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Pin a Claude Code account to each project. Agents Orca launches in a pinned project start with that account. Unofficial; not affiliated with or endorsed by Anthropic.",
   "author": { "name": "tourbut" },
   "repository": "https://github.com/tourbut/claude-pin",
@@ -44,7 +44,7 @@
       {
         "key": "onPinFailure",
         "title": "When a pin cannot be applied",
-        "description": "A pinned project's account is missing or signed out, the plugin cannot tell which project a workspace belongs to, or the launch cannot be pinned: Agent Teams, a Claude command that sets CLAUDE_CONFIG_DIR itself, Windows with an account selected. Refuse the launch, or start it on Orca's own account selection.",
+        "description": "A pinned project's account is missing or signed out, the plugin cannot tell which project a workspace belongs to, or the launch cannot be pinned: Agent Teams, a Claude command that sets CLAUDE_CONFIG_DIR itself. Refuse the launch, or start it on Orca's own account selection.",
         "type": "string",
         "enum": ["deny", "pass"],
         "enumLabels": ["Refuse the launch", "Use Orca's selection"],

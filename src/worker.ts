@@ -7,7 +7,7 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import { isAbsolute, join } from 'node:path'
 import { describeCustom, parseCustomAccounts, parseRoutes, type CustomAccount } from './core/accounts.ts'
-import { pinnedCommand } from './core/launch.ts'
+import { pinnedCommand, pinnedPowerShellCommand } from './core/launch.ts'
 import { defaultOrcaDataDir, normalizeKey } from './core/paths.ts'
 import { parseAgents, Router, type FocusContext, type ListedWorkspace, type RouterSettings } from './core/router.ts'
 import { grantFolderTrust } from './core/trust.ts'
@@ -165,7 +165,12 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     orca.log(`${event.agent} in ${key} → ${account.label} (${mechanism})`)
     return next({
       ...event,
-      command: mechanism === 'command' ? pinnedCommand(event.command, account.home) : event.command,
+      command:
+        mechanism === 'command'
+          ? pinnedCommand(event.command, account.home)
+          : mechanism === 'powershell'
+            ? pinnedPowerShellCommand(event.command, account.home)
+            : event.command,
       env: { ...event.env, CLAUDE_CONFIG_DIR: account.home }
     })
   })

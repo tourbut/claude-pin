@@ -49,6 +49,20 @@ ORCA_CLAUDE_USER_CONFIG_DIR= && export CLAUDE_CONFIG_DIR='<계정 폴더>' && <�
 
 `recognizeAgentProcessFromCommandLine`은 재작성된 명령을 인식하지 못해 시작 직후의 포그라운드 프로세스 힌트와 `assertSafeAgentStartupCwd` 검사가 빠집니다. 워크스페이스 실행에는 지장이 없고, 실측에서 `agentIdentity: claude`와 프롬프트 전달이 정상이었습니다.
 
+### Windows: PowerShell 재작성
+
+훅은 어떤 셸이 명령을 실행할지 알려 주지 않고, Windows 셸끼리는 대입 문법이 다릅니다. Orca 1.4.306의 Windows 기본 셸은 `powershell.exe`(`terminalWindowsShell`)입니다.
+
+```powershell
+& { $p = $env:CLAUDE_CONFIG_DIR; $u = $env:ORCA_CLAUDE_USER_CONFIG_DIR; try { $env:ORCA_CLAUDE_USER_CONFIG_DIR = ''; $env:CLAUDE_CONFIG_DIR = '<계정 폴더>'; <명령> } finally { $env:CLAUDE_CONFIG_DIR = $p; $env:ORCA_CLAUDE_USER_CONFIG_DIR = $u } }
+```
+
+- Orca의 PowerShell `claude` 함수도 값이 `ORCA_CLAUDE_INJECTED_CONFIG_DIR`·사용자 폴더와 다르면 그대로 씁니다. `$env:`는 프로세스 전체에 남으므로 `finally`에서 되돌려, 같은 창에서 나중에 실행하는 `claude`는 선택 계정을 씁니다.
+- 작은따옴표는 `''`로, PowerShell이 따옴표로 읽는 `‘ ’ ‚ ‛`도 두 번 씁니다.
+- cmd와 bash는 맨 앞 `&`에서 문법 오류로 멈춰 아무것도 실행하지 않습니다.
+- System default에서는 훅의 `env`가 살아남아 어느 셸에서든 통하므로 명령을 바꾸지 않습니다.
+- Orca 1.4.306에서 이 줄을 Orca의 실제 PowerShell 함수와 가짜 `claude`로 Windows PowerShell 5.1과 PowerShell 7에서 실행해 지정 폴더로 시작하고 끝난 뒤 값이 돌아오는 것을 확인했습니다. 설정 스크립트를 기다리는 Windows 실행의 명령 형태는 확인하지 않았습니다.
+
 ### 검토 후 버린 방안
 
 | 방안 | 버린 이유 |
@@ -90,12 +104,12 @@ Orca는 실행 전에 워크스페이스를 신뢰 목록에 올리지만, 대�
 3. 같은 경로의 행이 모두 `ssh:`·`runtime:` 호스트이거나 WSL 경로이거나 이 PC에 없는 경로면 통과합니다. 훅에 호스트 정보가 없어서 로컬과 원격이 같은 경로를 쓰면 구분할 수 없습니다. 이때는 지정된 프로젝트만 거부합니다.
 4. 프로젝트 키를 구합니다. git이 답하지 못하면(`ENOENT`, 시간 초과, `safe.directory`, 원본 레포를 찾지 못하는 워크트리 등) 캐시하지 않고 **거부**합니다. v0.1.0은 이때 경로를 키로 캐시해서 재시작 전까지 지정을 놓쳤습니다. "저장소가 아님"으로 인정하는 것은 `(or any of the parent directories)` 문구뿐입니다.
 5. 지정이 없으면 통과합니다.
-6. `checkPin`: 계정이 없거나 로그인되어 있지 않거나, Windows에서 선택 계정이 지정 계정이 아니면(또는 알 수 없으면) 거부합니다. 패널과 상태 표시줄도 같은 검사를 씁니다.
+6. `checkPin`: 계정이 없거나 로그인되어 있지 않으면 거부합니다. 패널과 상태 표시줄도 같은 검사를 씁니다.
 7. 앞선 플러그인이 다른 폴더를 정했으면 거부합니다.
 8. 명령이 `CLAUDE_CONFIG_DIR`를 직접 정하면 거부합니다.
 9. 지정 계정이 선택 계정이면 통과합니다.
 10. Agent Teams면 거부합니다. `orca claude-teams`가 선택 계정의 환경을 다시 주입합니다.
-11. 그 밖에는 라우팅합니다. Windows는 `env`만, 나머지는 명령 재작성입니다.
+11. 그 밖에는 라우팅합니다. macOS·Linux는 명령 재작성입니다. Windows는 System default면 `env`만, 계정이 선택되어 있거나 선택을 읽지 못하면 PowerShell 재작성입니다.
 
 거부는 `onPinFailure`가 `pass`면 통과로 바뀝니다.
 
